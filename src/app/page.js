@@ -1,103 +1,102 @@
-import Image from "next/image";
+"use client";
+import { useEffect, useRef } from "react";
+import * as coco from "@tensorflow-models/coco-ssd";
+import "@tensorflow/tfjs";
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.js
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+  const detection = () => {
+    const doesExist =
+      navigator.mediaDevices.getUserMedia({ video: true }) instanceof Promise;
+    if (!doesExist) {
+      alert("Camera access is not available");
+    } else {
+      if (
+        navigator &&
+        navigator.mediaDevices &&
+        navigator.mediaDevices.getUserMedia
+      ) {
+        const webCamStream = navigator.mediaDevices
+          .getUserMedia({ video: { facingMode: "user" }, audio: false })
+          .then((stream) => {
+            let video = videoRef.current;
+            if (video) {
+              video.srcObject = stream;
+              console.log("video", video);
+              return new Promise((resolve, reject) => {
+                video.onloadedmetadata = () => {
+                  resolve();
+                };
+              });
+            }
+          });
+        const modelPromise = coco.load();
+
+        Promise.all([modelPromise, webCamStream]).then((values) => {
+          const model = values[0];
+          detectFrame(videoRef.current, model);
+        });
+
+        const detectFrame = (video, model) => {
+          model.detect(video).then((predictions) => {
+            renderPredictions(predictions);
+
+            requestAnimationFrame(() => {
+              detectFrame(video, model);
+            });
+          });
+        };
+
+        const renderPredictions = (predictions) => {
+          const ctx = canvasRef.current.getContext("2d");
+
+          ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+          const font = "16px sans-serif";
+          ctx.font = font;
+          ctx.textBaseline = "top";
+
+          predictions.forEach((prediction) => {
+            const [x, y, width, height] = prediction.bbox;
+            console.log(x, y, width, height);
+
+            ctx.strokeStyle = "#00FFFF";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(x, y, width, height);
+
+            ctx.fillStyle = "#00FFFF";
+            const textWidth = ctx.measureText(prediction.class).width;
+            const textHeight = parseInt(font, 10);
+            ctx.fillRect(x, y, textWidth + 4, textHeight + 4);
+
+            ctx.fillStyle = "#000000";
+            ctx.fillText(prediction.class, x, y);
+          });
+        };
+      }
+    }
+  };
+  useEffect(() => {
+    detection();
+  }, []);
+
+  return (
+    <div className="relative flex justify-center items-center w-full h-screen bg-gray-200">
+      <video
+        autoPlay
+        ref={videoRef}
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        width="600"
+        height="500"
+      />
+      <canvas
+        ref={canvasRef}
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        width="600"
+        height="500"
+      />
     </div>
   );
 }
